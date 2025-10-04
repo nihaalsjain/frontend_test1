@@ -5,9 +5,16 @@ import { cn } from '@/lib/utils';
 interface ChatInputProps extends React.HTMLAttributes<HTMLFormElement> {
   onSend?: (message: string) => void;
   disabled?: boolean;
+  placeholder?: string;
 }
 
-export function ChatInput({ onSend, className, disabled, ...props }: ChatInputProps) {
+export function ChatInput({
+  onSend,
+  disabled,
+  placeholder = 'Type something...',
+  className,
+  ...props
+}: ChatInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string>('');
 
@@ -38,7 +45,7 @@ export function ChatInput({ onSend, className, disabled, ...props }: ChatInputPr
         type="text"
         value={message}
         disabled={disabled}
-        placeholder="Type something..."
+        placeholder={placeholder}
         onChange={(e) => setMessage(e.target.value)}
         className="flex-1 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       />

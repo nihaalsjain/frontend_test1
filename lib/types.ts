@@ -5,6 +5,23 @@ export interface CombinedTranscription extends TranscriptionSegment {
   receivedAtMediaTimestamp: number;
   receivedAt: number;
 }
+
+export interface ChatResponseData {
+  chatResponse: string;
+  voiceResponse: string;
+  sourceType:
+    | 'rag'
+    | 'web_search'
+    | 'smalltalk'
+    | 'error'
+    | 'cancelled'
+    | 'no_tools'
+    | 'generic_knowledge'
+    | 'default'
+    | 'fallback'
+    | 'rag_fallback';
+}
+
 export type ThemeMode = 'dark' | 'light' | 'system';
 
 export interface AppConfig {

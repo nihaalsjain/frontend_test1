@@ -38,6 +38,16 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
   ({ appConfig, disabled, sessionStarted, language, ...mainProps }, ref) => {
     const { state: agentState } = useVoiceAssistant();
     const [chatOpen, setChatOpen] = useState(false);
+    const [enhancedMessages, setEnhancedMessages] = useState<
+      Array<{
+        id: string;
+        content: string;
+        isUser: boolean;
+        sourceType?: string;
+        timestamp: number;
+      }>
+    >([]);
+    const [isEnhancedLoading, setIsEnhancedLoading] = useState(false);
     const { messages, send } = useChatAndTranscription();
     const room = useRoomContext();
 
@@ -47,7 +57,61 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
     });
 
     async function handleSendMessage(message: string) {
+      // First send through the regular LiveKit chat for voice processing
       await send(message);
+
+      // Also send through our enhanced chat API for detailed responses
+      try {
+        setIsEnhancedLoading(true);
+
+        // Add user message to enhanced chat
+        const userMessage = {
+          id: `user-${Date.now()}`,
+          content: message,
+          isUser: true,
+          timestamp: Date.now(),
+        };
+        setEnhancedMessages((prev) => [...prev, userMessage]);
+
+        const response = await fetch('/api/chat-response', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            message,
+            language,
+            threadId: 'default',
+          }),
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+
+          // Add assistant's detailed response to enhanced chat
+          const assistantMessage = {
+            id: `assistant-${Date.now()}`,
+            content: data.chatResponse, // Use the detailed chat response
+            isUser: false,
+            sourceType: data.sourceType,
+            timestamp: Date.now(),
+          };
+          setEnhancedMessages((prev) => [...prev, assistantMessage]);
+        }
+      } catch (error) {
+        console.error('Error with enhanced chat:', error);
+        // Add error message to enhanced chat
+        const errorMessage = {
+          id: `error-${Date.now()}`,
+          content: 'Sorry, I encountered an error getting detailed information. Please try again.',
+          isUser: false,
+          sourceType: 'error',
+          timestamp: Date.now(),
+        };
+        setEnhancedMessages((prev) => [...prev, errorMessage]);
+      } finally {
+        setIsEnhancedLoading(false);
+      }
     }
 
     useEffect(() => {
