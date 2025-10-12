@@ -16,9 +16,9 @@ import { MediaTiles } from '@/components/livekit/media-tiles';
 import WaitMusic from '@/components/wait-music';
 import useChatAndTranscription from '@/hooks/useChatAndTranscription';
 import { useDebugMode } from '@/hooks/useDebug';
+import { formatDiagnosticMessage } from '@/lib/enhanced-chat-utils';
 import type { AppConfig } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { formatDiagnosticMessage } from '@/lib/enhanced-chat-utils';
 
 function isAgentAvailable(agentState: AgentState) {
   return agentState == 'listening' || agentState == 'thinking' || agentState == 'speaking';
@@ -65,11 +65,11 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
     useEffect(() => {
       if (!room) return;
 
-      const handleDataReceived = (data: Uint8Array, participant?: any) => {
+      const handleDataReceived = (data: Uint8Array, participant?: unknown) => {
         try {
           const text = new TextDecoder().decode(data);
           const parsedData = JSON.parse(text);
-          
+
           if (parsedData.type === 'detailed_chat_response') {
             const detailedMessage = {
               id: `detailed-${parsedData.timestamp}`,
@@ -77,7 +77,7 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
               sourceType: parsedData.source_type || 'default',
               timestamp: parsedData.timestamp,
             };
-            setDetailedMessages(prev => [...prev, detailedMessage]);
+            setDetailedMessages((prev) => [...prev, detailedMessage]);
           }
         } catch (error) {
           console.error('Error parsing data message:', error);
@@ -161,10 +161,11 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
               {/* Regular chat messages */}
               {messages.map((message: ReceivedChatMessage) => {
                 // Check if this is an agent message with detailed content
-                const isAgentMessage = message.from?.identity?.includes('agent') || 
-                                     message.from?.name?.includes('agent') ||
-                                     !message.from; // System messages are typically from agent
-                
+                const isAgentMessage =
+                  message.from?.identity?.includes('agent') ||
+                  message.from?.name?.includes('agent') ||
+                  !message.from; // System messages are typically from agent
+
                 // For regular agent messages, use default ChatEntry (these are usually voice transcriptions)
                 return (
                   <motion.div
@@ -178,11 +179,11 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
                   </motion.div>
                 );
               })}
-              
+
               {/* Detailed chat responses from data messages */}
               {detailedMessages.map((detailMessage) => {
                 const formattedContent = formatDiagnosticMessage(detailMessage.content);
-                
+
                 return (
                   <motion.div
                     key={detailMessage.id}
@@ -191,12 +192,12 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
                     exit={{ opacity: 1, height: 'auto', translateY: 0.001 }}
                     transition={{ duration: 0.5, ease: 'easeOut' }}
                   >
-                    <div className="rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-4 border border-blue-200 dark:border-blue-700">
-                      <div className="text-xs text-blue-600 dark:text-blue-400 mb-2 font-medium">
+                    <div className="rounded-lg border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-4 dark:border-blue-700 dark:from-blue-900/20 dark:to-indigo-900/20">
+                      <div className="mb-2 text-xs font-medium text-blue-600 dark:text-blue-400">
                         📋 Detailed Analysis ({detailMessage.sourceType})
                       </div>
-                      <div 
-                        className="prose prose-sm max-w-none dark:prose-invert"
+                      <div
+                        className="prose prose-sm dark:prose-invert max-w-none"
                         dangerouslySetInnerHTML={{ __html: formattedContent }}
                       />
                     </div>

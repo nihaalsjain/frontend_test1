@@ -38,7 +38,7 @@ export function formatDiagnosticMessage(content: string, sourceType?: string): s
         ${formatted}
       </div>`;
       break;
-    
+
     case 'web_search':
       formatted = `<div class="bg-green-50 border-l-4 border-green-400 p-3 mb-3">
         <div class="flex items-center mb-2">
@@ -47,7 +47,7 @@ export function formatDiagnosticMessage(content: string, sourceType?: string): s
         ${formatted}
       </div>`;
       break;
-    
+
     case 'smalltalk':
       formatted = `<div class="bg-gray-50 border-l-4 border-gray-400 p-3 mb-3">
         <div class="flex items-center mb-2">
@@ -56,7 +56,7 @@ export function formatDiagnosticMessage(content: string, sourceType?: string): s
         ${formatted}
       </div>`;
       break;
-    
+
     case 'error':
       formatted = `<div class="bg-red-50 border-l-4 border-red-400 p-3 mb-3">
         <div class="flex items-center mb-2">
@@ -65,7 +65,7 @@ export function formatDiagnosticMessage(content: string, sourceType?: string): s
         ${formatted}
       </div>`;
       break;
-    
+
     default:
       formatted = `<div class="bg-white border border-gray-200 rounded p-3 mb-3">
         ${formatted}
