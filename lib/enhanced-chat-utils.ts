@@ -4,53 +4,93 @@ export interface EnhancedMessage {
   id: string;
   content: string;
   isUser: boolean;
-  sourceType?: 'rag' | 'web_search' | 'smalltalk' | 'error';
+  sourceType?: 'rag' | 'web_search' | 'smalltalk' | 'error' | 'no_info' | 'rag_fallback';
   timestamp: number;
   formattedContent?: string;
 }
 
-export function formatDiagnosticMessage(content: string): string {
-  // Check if this is a diagnostic message that needs formatting
-  if (!content.includes('Based on the following information:') && !content.includes('Category:')) {
-    return content;
+export function formatDiagnosticMessage(content: string, sourceType?: string): string {
+  // Enhanced formatting based on response type
+  if (!content) return content;
+
+  let formatted = content;
+
+  // Handle markdown-style formatting for better display
+  formatted = formatted
+    // Convert **text** to bold
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    // Convert bullet points to proper list items
+    .replace(/^• (.+)$/gm, '<li>$1</li>')
+    .replace(/^- (.+)$/gm, '<li>$1</li>')
+    // Convert numbered lists
+    .replace(/^(\d+)\. (.+)$/gm, '<ol><li>$2</li></ol>')
+    // Convert headers
+    .replace(/^## (.+)$/gm, '<h2 class="text-lg font-semibold text-blue-600 mt-4 mb-2">$1</h2>')
+    .replace(/^### (.+)$/gm, '<h3 class="text-md font-semibold text-green-600 mt-3 mb-2">$1</h3>');
+
+  // Add source-specific styling
+  switch (sourceType) {
+    case 'rag':
+      formatted = `<div class="bg-blue-50 border-l-4 border-blue-400 p-3 mb-3">
+        <div class="flex items-center mb-2">
+          <span class="text-blue-600 font-semibold">📚 Knowledge Base Response</span>
+        </div>
+        ${formatted}
+      </div>`;
+      break;
+    
+    case 'web_search':
+      formatted = `<div class="bg-green-50 border-l-4 border-green-400 p-3 mb-3">
+        <div class="flex items-center mb-2">
+          <span class="text-green-600 font-semibold">🌐 Web Search Results</span>
+        </div>
+        ${formatted}
+      </div>`;
+      break;
+    
+    case 'smalltalk':
+      formatted = `<div class="bg-gray-50 border-l-4 border-gray-400 p-3 mb-3">
+        <div class="flex items-center mb-2">
+          <span class="text-gray-600 font-semibold">� General Response</span>
+        </div>
+        ${formatted}
+      </div>`;
+      break;
+    
+    case 'error':
+      formatted = `<div class="bg-red-50 border-l-4 border-red-400 p-3 mb-3">
+        <div class="flex items-center mb-2">
+          <span class="text-red-600 font-semibold">⚠️ Error</span>
+        </div>
+        ${formatted}
+      </div>`;
+      break;
+    
+    default:
+      formatted = `<div class="bg-white border border-gray-200 rounded p-3 mb-3">
+        ${formatted}
+      </div>`;
   }
 
-  const lines = content.split('\n');
-  const formattedLines: string[] = [];
+  // Process links to make them clickable
+  formatted = formatted.replace(
+    /\[(.*?)\]\((https?:\/\/[^\s\)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-700 underline">$1 ↗</a>'
+  );
 
-  for (const line of lines) {
-    const trimmedLine = line.trim();
+  // Process plain URLs
+  formatted = formatted.replace(
+    /(https?:\/\/[^\s<>]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-700 underline">$1 ↗</a>'
+  );
 
-    if (trimmedLine.startsWith('Category:')) {
-      formattedLines.push(`🏷️ ${trimmedLine}`);
-    } else if (trimmedLine.startsWith('Potential Causes:')) {
-      formattedLines.push(`\n🔍 ${trimmedLine}`);
-    } else if (trimmedLine.startsWith('Diagnostic Steps:')) {
-      formattedLines.push(`\n🔧 ${trimmedLine}`);
-    } else if (trimmedLine.startsWith('Possible Solutions:')) {
-      formattedLines.push(`\n✅ ${trimmedLine}`);
-    } else if (trimmedLine.startsWith('🕸️ Web Sources:')) {
-      formattedLines.push(`\n${trimmedLine}`);
-    } else if (trimmedLine.startsWith('📺 YouTube Diagnostic Videos:')) {
-      formattedLines.push(`\n${trimmedLine}`);
-    } else if (trimmedLine.startsWith('- ')) {
-      formattedLines.push(`  • ${trimmedLine.substring(2)}`);
-    } else if (trimmedLine.includes('http')) {
-      formattedLines.push(`  🔗 ${trimmedLine}`);
-    } else if (trimmedLine) {
-      formattedLines.push(trimmedLine);
-    } else {
-      formattedLines.push('');
-    }
-  }
-
-  return formattedLines.join('\n');
+  return formatted;
 }
 
 export function processEnhancedMessage(message: EnhancedMessage): EnhancedMessage {
   return {
     ...message,
-    formattedContent: formatDiagnosticMessage(message.content),
+    formattedContent: formatDiagnosticMessage(message.content, message.sourceType),
   };
 }
 
@@ -71,20 +111,25 @@ export async function sendEnhancedChatMessage(
   });
 
   if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
+    const errorText = await response.text();
+    throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
   }
 
   return await response.json();
 }
 
-// CSS classes for styling diagnostic messages
+// Enhanced CSS classes for styling diagnostic messages
 export const diagnosticMessageStyles = {
-  container: 'diagnostic-message bg-blue-50 border border-blue-200 rounded-lg p-4',
-  category: 'font-semibold text-blue-600 text-lg mb-2',
-  sectionHeader: 'font-semibold text-green-600 mt-4 mb-2',
-  bulletPoint: 'ml-4 mb-1 text-sm',
-  webSources: 'font-semibold text-purple-600 mt-4 mb-2',
-  youtubeVideos: 'font-semibold text-red-600 mt-4 mb-2',
-  link: 'text-blue-500 hover:text-blue-700 underline text-sm ml-4 mb-1',
-  sourceInfo: 'text-sm text-gray-600 font-mono mb-2',
+  container: 'enhanced-message prose prose-sm max-w-none',
+  ragResponse: 'bg-blue-50 border-l-4 border-blue-400 p-4 rounded-r-lg',
+  webResponse: 'bg-green-50 border-l-4 border-green-400 p-4 rounded-r-lg',
+  smalltalkResponse: 'bg-gray-50 border-l-4 border-gray-400 p-4 rounded-r-lg',
+  errorResponse: 'bg-red-50 border-l-4 border-red-400 p-4 rounded-r-lg',
+  sourceIcon: 'inline-block w-4 h-4 mr-2',
+  sourceLabel: 'font-semibold text-sm mb-2 flex items-center',
+  content: 'text-gray-700 leading-relaxed',
+  link: 'text-blue-500 hover:text-blue-700 underline cursor-pointer',
+  codeBlock: 'bg-gray-100 border rounded p-2 font-mono text-sm',
+  bulletList: 'list-disc list-inside space-y-1 pl-4',
+  numberedList: 'list-decimal list-inside space-y-1 pl-4',
 };
