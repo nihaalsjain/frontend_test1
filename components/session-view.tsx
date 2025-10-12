@@ -18,7 +18,6 @@ import useChatAndTranscription from '@/hooks/useChatAndTranscription';
 import { useDebugMode } from '@/hooks/useDebug';
 import type { AppConfig } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { formatDiagnosticMessage } from '@/lib/enhanced-chat-utils';
 
 function isAgentAvailable(agentState: AgentState) {
   return agentState == 'listening' || agentState == 'thinking' || agentState == 'speaking';
@@ -39,14 +38,16 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
   ({ appConfig, disabled, sessionStarted, language, ...mainProps }, ref) => {
     const { state: agentState } = useVoiceAssistant();
     const [chatOpen, setChatOpen] = useState(false);
-    const [detailedMessages, setDetailedMessages] = useState<
+    const [enhancedMessages, setEnhancedMessages] = useState<
       Array<{
         id: string;
         content: string;
-        sourceType: string;
+        isUser: boolean;
+        sourceType?: string;
         timestamp: number;
       }>
     >([]);
+    const [isEnhancedLoading, setIsEnhancedLoading] = useState(false);
     const { messages, send } = useChatAndTranscription();
     const room = useRoomContext();
 
@@ -56,40 +57,62 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
     });
 
     async function handleSendMessage(message: string) {
-      // Send through LiveKit chat - the agent will process this and return both
-      // a voice response (concise) and a detailed chat response through data channel
+      // First send through the regular LiveKit chat for voice processing
       await send(message);
-    }
 
-    // Listen for detailed chat responses from agent data messages
-    useEffect(() => {
-      if (!room) return;
+      // Also send through our enhanced chat API for detailed responses
+      try {
+        setIsEnhancedLoading(true);
 
-      const handleDataReceived = (data: Uint8Array, participant?: any) => {
-        try {
-          const text = new TextDecoder().decode(data);
-          const parsedData = JSON.parse(text);
-          
-          if (parsedData.type === 'detailed_chat_response') {
-            const detailedMessage = {
-              id: `detailed-${parsedData.timestamp}`,
-              content: parsedData.content,
-              sourceType: parsedData.source_type || 'default',
-              timestamp: parsedData.timestamp,
-            };
-            setDetailedMessages(prev => [...prev, detailedMessage]);
-          }
-        } catch (error) {
-          console.error('Error parsing data message:', error);
+        // Add user message to enhanced chat
+        const userMessage = {
+          id: `user-${Date.now()}`,
+          content: message,
+          isUser: true,
+          timestamp: Date.now(),
+        };
+        setEnhancedMessages((prev) => [...prev, userMessage]);
+
+        const response = await fetch('/api/chat-response', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            message,
+            language,
+            threadId: 'default',
+          }),
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+
+          // Add assistant's detailed response to enhanced chat
+          const assistantMessage = {
+            id: `assistant-${Date.now()}`,
+            content: data.chatResponse, // Use the detailed chat response
+            isUser: false,
+            sourceType: data.sourceType,
+            timestamp: Date.now(),
+          };
+          setEnhancedMessages((prev) => [...prev, assistantMessage]);
         }
-      };
-
-      room.on('dataReceived', handleDataReceived);
-
-      return () => {
-        room.off('dataReceived', handleDataReceived);
-      };
-    }, [room]);
+      } catch (error) {
+        console.error('Error with enhanced chat:', error);
+        // Add error message to enhanced chat
+        const errorMessage = {
+          id: `error-${Date.now()}`,
+          content: 'Sorry, I encountered an error getting detailed information. Please try again.',
+          isUser: false,
+          sourceType: 'error',
+          timestamp: Date.now(),
+        };
+        setEnhancedMessages((prev) => [...prev, errorMessage]);
+      } finally {
+        setIsEnhancedLoading(false);
+      }
+    }
 
     useEffect(() => {
       if (sessionStarted) {
@@ -158,51 +181,17 @@ export const SessionView = React.forwardRef<HTMLElement, SessionViewComponentPro
         >
           <div className="space-y-3 whitespace-pre-wrap">
             <AnimatePresence>
-              {/* Regular chat messages */}
-              {messages.map((message: ReceivedChatMessage) => {
-                // Check if this is an agent message with detailed content
-                const isAgentMessage = message.from?.identity?.includes('agent') || 
-                                     message.from?.name?.includes('agent') ||
-                                     !message.from; // System messages are typically from agent
-                
-                // For regular agent messages, use default ChatEntry (these are usually voice transcriptions)
-                return (
-                  <motion.div
-                    key={message.id}
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 1, height: 'auto', translateY: 0.001 }}
-                    transition={{ duration: 0.5, ease: 'easeOut' }}
-                  >
-                    <ChatEntry hideName entry={message} />
-                  </motion.div>
-                );
-              })}
-              
-              {/* Detailed chat responses from data messages */}
-              {detailedMessages.map((detailMessage) => {
-                const formattedContent = formatDiagnosticMessage(detailMessage.content);
-                
-                return (
-                  <motion.div
-                    key={detailMessage.id}
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 1, height: 'auto', translateY: 0.001 }}
-                    transition={{ duration: 0.5, ease: 'easeOut' }}
-                  >
-                    <div className="rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-4 border border-blue-200 dark:border-blue-700">
-                      <div className="text-xs text-blue-600 dark:text-blue-400 mb-2 font-medium">
-                        📋 Detailed Analysis ({detailMessage.sourceType})
-                      </div>
-                      <div 
-                        className="prose prose-sm max-w-none dark:prose-invert"
-                        dangerouslySetInnerHTML={{ __html: formattedContent }}
-                      />
-                    </div>
-                  </motion.div>
-                );
-              })}
+              {messages.map((message: ReceivedChatMessage) => (
+                <motion.div
+                  key={message.id}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 1, height: 'auto', translateY: 0.001 }}
+                  transition={{ duration: 0.5, ease: 'easeOut' }}
+                >
+                  <ChatEntry hideName entry={message} />
+                </motion.div>
+              ))}
             </AnimatePresence>
           </div>
         </ChatMessageView>
